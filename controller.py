@@ -29,6 +29,7 @@ from app.controllers.projects import ProjectController
 from app.controllers.text import TextController
 from app.controllers.webtoons import WebtoonController
 from app.controllers.search_replace import SearchReplaceController
+from app.controllers.review import ReviewController
 from app.controllers.shortcuts import ShortcutController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.batch_report import BatchReportController
@@ -154,6 +155,7 @@ class ComicTranslate(ComicTranslateUI):
         self.task_runner_ctrl = TaskRunnerController(self)
         self.batch_report_ctrl = BatchReportController(self)
         self.manual_workflow_ctrl = ManualWorkflowController(self)
+        self.review_ctrl = ReviewController(self)
         try:
             if self._memlogger is not None:
                 self._memlogger.emit("after_controllers_init")
@@ -279,6 +281,9 @@ class ComicTranslate(ComicTranslateUI):
         self.bold_button.clicked.connect(self.text_ctrl.bold)
         self.text_style_combo.activated.connect(self.text_ctrl.on_text_style_picked)
         self.shape_checkbox.clicked.connect(self.text_ctrl.on_shape_toggled)
+        self.review_panel_toggle_button.clicked.connect(self.review_ctrl.toggle_panel)
+        self.review_page_button.clicked.connect(self.review_ctrl.review_page)
+        self.review_list.itemClicked.connect(self.review_ctrl.go_to_finding)
         self.save_text_style_button.clicked.connect(self.text_ctrl.save_text_style_from_box)
         self.italic_button.clicked.connect(self.text_ctrl.italic)
         self.underline_button.clicked.connect(self.text_ctrl.underline)

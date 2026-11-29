@@ -5,7 +5,7 @@
 a workflow for pages that already have a translation to reuse instead of retranslating them, plus
 several general-purpose editing and lettering improvements built along the way.
 
-79 commits, 66 files touched, roughly +6,200/−420 lines relative to `v2.8.9`.
+80 commits, 67 files touched, roughly +6,600/−420 lines relative to `v2.8.9`.
 
 ## Reference-page reveal workflow
 
@@ -119,6 +119,20 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
   when the font size or box size changes.
 - **Syllable hyphenation** — long words that don't fit a narrow bubble break at a real syllable
   boundary instead of overflowing or splitting arbitrarily.
+
+## Assisted page review
+
+- **Review Page** (new panel, alert icon in the tool rail's Text group) — the AI translator looks
+  over the finished page as it will be exported, together with each box's position, source text
+  and translation, and lists only concrete problems: text crossing or touching its balloon's
+  outline or cut off, leftover original lettering, untranslated text (signs, captions, sound
+  effects), clear mistranslations or omissions, and typos - at most 15, one short sentence each,
+  in the target language; style preferences and anything it isn't sure about are left out.
+  Nothing is changed: clicking a finding selects its text box, or outlines the spot in red and
+  scrolls there. The page is sent with a labelled grid in its margin so the model names the
+  grid cell; its coordinates, in whatever convention it uses (pixels, 0-1000, x/y or y/x), are
+  read the way that agrees with that cell. Findings are kept per page while the app is open.
+  Needs an LLM translator with image input.
 
 ## Recognition
 

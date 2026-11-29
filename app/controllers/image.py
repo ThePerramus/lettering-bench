@@ -1236,6 +1236,8 @@ class ImageStateController:
             self.main._sync_reference_alignment_buttons()
             self.main._sync_reveal_source()
             self.main._sync_hbutton_group_for_reference()
+            if hasattr(self.main, "review_ctrl"):
+                self.main.review_ctrl.show_findings_for_current_page()
 
     def force_default_view_on_next_image_load(self):
         self._force_default_view_once = True

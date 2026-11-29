@@ -605,6 +605,33 @@ class WorkspaceMixin:
         self.reference_section_widget.setVisible(False)
         self._reposition_reference_flyout()
 
+        # Assisted page review (app/controllers/review.py): floats under the
+        # other panels; shown from the tool rail or when a review finishes.
+        self.review_section_widget = QtWidgets.QWidget(self.central_widget)
+        self.review_section_widget.setObjectName("reviewFlyout")
+        self.review_section_widget.setFixedWidth(320)
+        self.review_section_widget.setStyleSheet(
+            "QWidget#reviewFlyout { background-color: #2b2b2b; border: 1px solid #555555; border-radius: 4px; }"
+        )
+        review_layout = QtWidgets.QVBoxLayout(self.review_section_widget)
+        review_layout.setContentsMargins(8, 8, 8, 8)
+        self.review_page_button = MPushButton(self.tr("Review Page")).small()
+        self.review_page_button.setToolTip(self.tr(
+            "Have the AI look over the finished page: text out of its balloon, leftover "
+            "lettering, untranslated text, translation mistakes and typos"))
+        self.review_status_label = MLabel(self.tr("This page hasn't been reviewed yet."))
+        self.review_status_label.setWordWrap(True)
+        self.review_list = QtWidgets.QListWidget()
+        self.review_list.setWordWrap(True)
+        # Per pixel: a long finding taller than the list must still be readable.
+        self.review_list.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.review_list.setMaximumHeight(260)
+        self.review_list.setStyleSheet("QListWidget::item { padding: 4px 2px; }")
+        review_layout.addWidget(self.review_page_button)
+        review_layout.addWidget(self.review_status_label)
+        review_layout.addWidget(self.review_list)
+        self.review_section_widget.setVisible(False)
+
         right_hidden_widget = QtWidgets.QWidget()
         right_hidden_widget.setLayout(right_layout)
         right_hidden_widget.setVisible(False)
@@ -730,7 +757,9 @@ class WorkspaceMixin:
         self.text_panel_toggle_button.setToolTip(self.tr("Show/Hide Text Panel"))
         self.text_panel_toggle_button.setChecked(True)
         self.text_panel_toggle_button.clicked.connect(self.toggle_text_panel)
-        add_group((self.text_panel_toggle_button,), label=self.tr("Text"))
+        self.review_panel_toggle_button = self.create_tool_button(svg="alert_line.svg", checkable=True)
+        self.review_panel_toggle_button.setToolTip(self.tr("Show/Hide Page Review Panel"))
+        add_group((self.text_panel_toggle_button, self.review_panel_toggle_button), label=self.tr("Text"))
 
         add_group((
             self.pan_button,
@@ -894,7 +923,8 @@ class WorkspaceMixin:
             self.loading.raise_()
         y = margin
         right_limit = w
-        for name in ("text_section_widget", "reference_section_widget", "paint_options_widget"):
+        for name in ("text_section_widget", "reference_section_widget", "review_section_widget",
+                     "paint_options_widget"):
             panel = getattr(self, name, None)
             if panel is None:
                 continue
