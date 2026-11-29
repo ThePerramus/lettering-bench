@@ -16,6 +16,9 @@ profile = {
 
 from __future__ import annotations
 
+import math
+
+import imkit as imk
 import numpy as np
 
 from modules.utils.image_utils import build_bubble_clip_mask
@@ -131,3 +134,40 @@ def balloon_profile(image: np.ndarray, bubble_xyxy, seed_xyxy=None):
     profile = {"aspect": round(height / width, 4), "rows": out_rows}
     area = (bx1 + x_min, by1 + top, bx1 + x_max, by1 + bottom + 1)
     return profile, area
+
+
+def rotated_balloon_profile(image: np.ndarray, bubble_xyxy, angle: float):
+    """balloon_profile() for text lettered at an angle: the balloon is turned
+    by -angle so the text runs horizontally, its shape found there, and the
+    free area's center mapped back. -> (profile, free width, free height,
+    (center x, center y) on the page), or (None, None, None, None)."""
+    if image is None or bubble_xyxy is None:
+        return None, None, None, None
+    bx1, by1, bx2, by2 = [float(v) for v in bubble_xyxy[:4]]
+    cx, cy = (bx1 + bx2) / 2.0, (by1 + by2) / 2.0
+    half = math.hypot(bx2 - bx1, by2 - by1) / 2.0 + 8
+    size = int(math.ceil(2 * half))
+    a = math.radians(-angle)
+    cos_a, sin_a = math.cos(a), math.sin(a)
+    # Page -> straightened crop: move the balloon's center to the origin,
+    # rotate by -angle (Qt's rotation sense: clockwise, y down), then to the
+    # crop's center.
+    to_origin = np.array([[1, 0, -cx], [0, 1, -cy], [0, 0, 1]], dtype=np.float64)
+    rotate = np.array([[cos_a, -sin_a, 0], [sin_a, cos_a, 0], [0, 0, 1]], dtype=np.float64)
+    to_crop = np.array([[1, 0, half], [0, 1, half], [0, 0, 1]], dtype=np.float64)
+    matrix = to_crop @ rotate @ to_origin
+    try:
+        crop = imk.warp_perspective(image, matrix, (size, size))
+    except Exception:
+        return None, None, None, None
+    corners = np.array([[bx1, by1, 1], [bx2, by1, 1], [bx2, by2, 1], [bx1, by2, 1]], dtype=np.float64)
+    mapped = (matrix @ corners.T).T
+    rx1, ry1 = max(0.0, mapped[:, 0].min()), max(0.0, mapped[:, 1].min())
+    rx2, ry2 = min(float(size), mapped[:, 0].max()), min(float(size), mapped[:, 1].max())
+    seed = (half - 6, half - 6, half + 6, half + 6)
+    profile, free = balloon_profile(crop, (rx1, ry1, rx2, ry2), seed)
+    if profile is None:
+        return None, None, None, None
+    fx1, fy1, fx2, fy2 = free
+    center = np.linalg.inv(matrix) @ np.array([(fx1 + fx2) / 2.0, (fy1 + fy2) / 2.0, 1.0])
+    return profile, fx2 - fx1, fy2 - fy1, (float(center[0]), float(center[1]))

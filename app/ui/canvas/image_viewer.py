@@ -32,6 +32,8 @@ class ImageViewer(QGraphicsView):
     color_picked = Signal()
     pencil_patch_ready = Signal(dict)
     patch_erase_ready = Signal(list)
+    # A balloon-shaped text box was just rotated by hand: (item, state before).
+    shaped_text_rotated = Signal(object, object)
 
     def __init__(self, parent):
         super().__init__(parent)

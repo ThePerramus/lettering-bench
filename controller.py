@@ -258,6 +258,7 @@ class ComicTranslate(ComicTranslateUI):
         self.image_viewer.color_picked.connect(self.on_color_picked)
         self.image_viewer.pencil_patch_ready.connect(lambda patch: self.apply_inpaint_patches([patch]))
         self.image_viewer.patch_erase_ready.connect(self.apply_patch_erase)
+        self.image_viewer.shaped_text_rotated.connect(self.text_ctrl.reshape_after_rotation)
         self.image_viewer.connect_rect_item.connect(self.rect_item_ctrl.connect_rect_item_signals)
         self.image_viewer.connect_text_item.connect(self.text_ctrl.connect_text_item_signals)
         self.image_viewer.page_changed.connect(self.webtoon_ctrl.on_page_changed)

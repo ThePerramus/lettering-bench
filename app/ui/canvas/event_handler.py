@@ -525,7 +525,14 @@ class EventHandler:
             if isinstance(sel_item, TextBlockItem) and sel_item.old_state:
                 new_state = TextBlockState.from_item(sel_item)
                 if new_state != sel_item.old_state:
-                    sel_item.change_undo.emit(sel_item.old_state, new_state)
+                    rotated = abs(new_state.rotation - sel_item.old_state.rotation) > 0.01
+                    if rotated and getattr(sel_item, "shaped", False):
+                        # Its lines get re-fitted to the balloon at the new
+                        # angle (TextController.reshape_after_rotation), which
+                        # also records the undo step.
+                        self.viewer.shaped_text_rotated.emit(sel_item, sel_item.old_state)
+                    else:
+                        sel_item.change_undo.emit(sel_item.old_state, new_state)
             elif isinstance(sel_item, MoveableRectItem) and sel_item.old_state:
                 new_state = RectState.from_item(sel_item)
                 if new_state != sel_item.old_state:

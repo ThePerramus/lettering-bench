@@ -10,8 +10,10 @@ from PySide6 import QtCore
 from PySide6.QtGui import QColor, QTextCursor
 
 from app.ui.commands.textformat import TextFormatCommand
+from app.ui.commands.reshape import ReshapeTextCommand
+from app.ui.canvas.text_item import TextBlockState
 from app.ui.dayu_widgets.message import MMessage
-from modules.utils.balloon_shape import balloon_profile
+from modules.utils.balloon_shape import balloon_profile, rotated_balloon_profile
 from app.ui.commands.box import AddTextItemCommand, ResizeBlocksCommand
 from app.ui.commands.text_edit import TextEditCommand
 from app.ui.canvas.text_item import TextBlockItem
@@ -251,26 +253,39 @@ class TextController:
         balloon. The font size isn't touched: for an oval, the box width is
         chosen so the oval has about the balloon's proportions without
         being wider than it. Text that doesn't fit stays centered and
-        overflows evenly."""
-        if blk is None or abs(float(getattr(blk, "angle", 0) or 0)) > 0.5:
+        overflows evenly. Rotated text works the same, in the balloon
+        turned to the text's angle."""
+        if blk is None:
             return
+        angle = float(getattr(blk, "angle", 0) or 0)
+        rotated = abs(angle) > 0.5
         x1, y1, x2, y2 = self._balloon_area(blk)
         area_w, area_h = max(1.0, x2 - x1), max(1.0, y2 - y1)
+        center = ((x1 + x2) / 2, (y1 + y2) / 2)
 
         # The balloon's real shape, when it can be found: the lines follow it
         # (and the box takes the free area it leaves) instead of an oval.
         profile = None
+        free_w = None
         if shaped and not self.main.webtoon_mode:
             bubble = getattr(blk, "bubble_xyxy", None)
             if bubble is not None and (x1, y1, x2, y2) != tuple(float(v) for v in blk.xyxy):
-                profile, free = balloon_profile(self._shape_page_image(), bubble, blk.xyxy)
-                if profile is not None:
-                    x1, y1, x2, y2 = free
+                if rotated:
+                    profile, free_w, _free_h, free_center = rotated_balloon_profile(
+                        self._shape_page_image(), bubble, angle)
+                    if profile is not None:
+                        center = free_center
+                else:
+                    profile, free = balloon_profile(self._shape_page_image(), bubble, blk.xyxy)
+                    if profile is not None:
+                        x1, y1, x2, y2 = free
+                        free_w = x2 - x1
+                        center = ((x1 + x2) / 2, (y1 + y2) / 2)
         text_item.shape_profile = profile
         text_item.set_shaped(shaped)
         if shaped and profile is not None:
             margin = text_item.document().documentMargin()
-            text_item.setTextWidth((x2 - x1) + 2 * margin)
+            text_item.setTextWidth(free_w + 2 * margin)
         elif shaped:
             target_ratio = area_h / area_w
             best = None  # (key, width)
@@ -289,11 +304,15 @@ class TextController:
                 step -= 0.04
             text_item.setTextWidth(best[1])
 
-        rect = text_item.boundingRect()
-        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-        new_x, new_y = cx - rect.width() / 2, cy - rect.height() / 2
-        text_item.setPos(new_x, new_y)
+        # Rotate about the box's own center, then put that center on the
+        # balloon's: the same for straight and rotated text.
         text_item.setCenterTransform()
+        rect = text_item.boundingRect()
+        local_center = rect.center()
+        new_x, new_y = center[0] - local_center.x(), center[1] - local_center.y()
+        text_item.setPos(new_x, new_y)
+        if rotated:
+            text_item.setRotation(angle)
         # The block follows its text box: Render and selection match the two
         # by position.
         blk.xyxy = np.array(
@@ -301,6 +320,70 @@ class TextController:
              int(round(new_x + rect.width())), int(round(new_y + rect.height()))],
             dtype=np.asarray(blk.xyxy).dtype if hasattr(blk.xyxy, "dtype") else np.int32,
         )
+
+    def reshape_after_rotation(self, text_item: TextBlockItem, old_state):
+        """A balloon-shaped box was rotated by hand: fit its lines to the
+        balloon as seen at the new angle (a rotated letter or newspaper
+        cutting becomes a rectangle again), keeping the box's center where
+        it was left. Rotation and re-fit are one undo step."""
+        old_x, old_y = old_state.rect[0], old_state.rect[1]
+        old_rotation = old_state.rotation
+        old_origin = (old_state.transform_origin.x(), old_state.transform_origin.y())
+        blk = next(
+            (b for b in self.main.blk_list
+             if is_close(b.xyxy[0], old_x, 5) and is_close(b.xyxy[1], old_y, 5)
+             and is_close(b.angle, old_rotation, 1)),
+            None,
+        )
+
+        def plain_change():
+            text_item.change_undo.emit(old_state, TextBlockState.from_item(text_item))
+
+        bubble = getattr(blk, "bubble_xyxy", None) if blk is not None else None
+        if blk is None or bubble is None or self.main.webtoon_mode:
+            plain_change()
+            return
+
+        angle = text_item.rotation()
+        self._shape_image_cache = None  # the page may have changed since Render
+        image = self._shape_page_image()
+        if abs(angle) > 0.5:
+            profile, free_w, _free_h, _center = rotated_balloon_profile(image, bubble, angle)
+        else:
+            profile, free = balloon_profile(image, bubble, blk.xyxy)
+            free_w = (free[2] - free[0]) if profile is not None else None
+        if profile is None:
+            plain_change()
+            return
+
+        before = {
+            "pos": (float(old_x), float(old_y)), "rotation": float(old_rotation), "origin": old_origin,
+            "width": text_item.document().textWidth(), "profile": text_item.shape_profile,
+            "blk_xyxy": [int(v) for v in blk.xyxy], "blk_angle": float(blk.angle or 0),
+        }
+        center = text_item.mapToScene(text_item.boundingRect().center())
+        margin = text_item.document().documentMargin()
+        text_item.shape_profile = profile
+        text_item.sync_shape()
+        text_item.setTextWidth(free_w + 2 * margin)
+        text_item.setCenterTransform()
+        local_center = text_item.boundingRect().center()
+        text_item.setPos(center.x() - local_center.x(), center.y() - local_center.y())
+        rect = text_item.boundingRect()
+        pos = text_item.pos()
+        origin = text_item.transformOriginPoint()
+        after = {
+            "pos": (pos.x(), pos.y()), "rotation": angle, "origin": (origin.x(), origin.y()),
+            "width": text_item.document().textWidth(), "profile": profile,
+            "blk_xyxy": [int(round(pos.x())), int(round(pos.y())),
+                         int(round(pos.x() + rect.width())), int(round(pos.y() + rect.height()))],
+            "blk_angle": angle,
+        }
+        blk.xyxy[:] = after["blk_xyxy"]
+        blk.angle = angle
+        blk.tr_origin_point = after["origin"]
+        self.main.push_command(ReshapeTextCommand(self.main, text_item, before, after))
+        self.main.mark_project_dirty()
 
     def on_text_item_selected(self, text_item: TextBlockItem):
         self._commit_pending_text_command()

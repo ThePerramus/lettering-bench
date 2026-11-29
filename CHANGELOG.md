@@ -5,7 +5,7 @@
 a workflow for pages that already have a translation to reuse instead of retranslating them, plus
 several general-purpose editing and lettering improvements built along the way.
 
-80 commits, 67 files touched, roughly +6,600/−420 lines relative to `v2.8.9`.
+81 commits, 68 files touched, roughly +6,800/−430 lines relative to `v2.8.9`.
 
 ## Reference-page reveal workflow
 
@@ -76,6 +76,11 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
   box when it's resized, and falls back to the rectangle when the text can't fit an oval. Editing,
   per-word formatting, outline, undo, saving and export all keep working with it. (A crash that
   could happen when drawing oval boxes, depending on memory cleanup timing, is fixed.)
+- **Rotated boxes keep fitting their balloon** — when a *Balloon Shape* box is rotated by hand,
+  releasing the mouse re-fits its lines to the balloon (or letter, newspaper cutting...) as seen
+  at the new angle, keeping the box's center where it was left: a rotated rectangle of paper
+  gets even lines again instead of a skewed diagonal shape. Rotation and re-fit undo as one step.
+  Rendering or re-translating an already rotated box fits it the same way.
 - **Lines follow the balloon's real shape** — on Render, a balloon-shaped box takes the balloon's
   actual outline (found with the same interior detection Clean uses, tail - bottom or side -
   left out, 7% inner margin): every line gets the free width at its height and the text is
