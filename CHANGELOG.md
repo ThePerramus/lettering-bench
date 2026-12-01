@@ -5,7 +5,7 @@
 a workflow for pages that already have a translation to reuse instead of retranslating them, plus
 several general-purpose editing and lettering improvements built along the way.
 
-81 commits, 68 files touched, roughly +6,800/−430 lines relative to `v2.8.9`.
+82 commits, 68 files touched, roughly +6,950/−430 lines relative to `v2.8.9`.
 
 ## Reference-page reveal workflow
 
@@ -76,6 +76,12 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
   box when it's resized, and falls back to the rectangle when the text can't fit an oval. Editing,
   per-word formatting, outline, undo, saving and export all keep working with it. (A crash that
   could happen when drawing oval boxes, depending on memory cleanup timing, is fixed.)
+- **Multi-page Render matches single-page Render** — rendering several selected pages at once now
+  also applies the emphasis bold, the oval / balloon shape by box type and the centering in the
+  balloon, using each page's image with its cleaned patches (one page in memory at a time).
+- **Rectangular boxes take their balloon's width** — a caption or sign inside a detected balloon
+  or caption box is as wide as it (inner margin included) instead of the original text's width,
+  so a longer translation no longer ends up as a narrow column spilling out of it.
 - **Rotated boxes keep fitting their balloon** — when a *Balloon Shape* box is rotated by hand,
   releasing the mouse re-fits its lines to the balloon (or letter, newspaper cutting...) as seen
   at the new angle, keeping the box's center where it was left: a rotated rectangle of paper
@@ -100,7 +106,7 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
   visibly emphasized lettering in the original (bold/heavier than the rest of the balloon), and
   Render puts them in bold; the re-letter read/correct does the same for words printed in bold.
   The markers never reach the translation text: the words are kept apart and matched as whole
-  words, so they survive edits to the translation. (Multi-page Render doesn't apply them yet.)
+  words, so they survive edits to the translation. 
 - **Text styles by box type** — the AI translator (GPT, Claude, Gemini, Custom) also classifies
   each box, in the same request, as Dialogue, Caption, Shout, Whisper / Thought, Sound Effect or
   Sign; the re-letter read/correct does too. The Text panel's new *Type* row shows and changes a

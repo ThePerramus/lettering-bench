@@ -11,6 +11,8 @@ from PySide6.QtGui import QColor, QTextCursor
 
 from app.ui.commands.textformat import TextFormatCommand
 from app.ui.commands.reshape import ReshapeTextCommand
+from app.ui.commands.base import _load_patch_image_rgba
+from app.path_materialization import ensure_path_materialized
 from app.ui.canvas.text_item import TextBlockState
 from app.ui.dayu_widgets.message import MMessage
 from modules.utils.balloon_shape import balloon_profile, rotated_balloon_profile
@@ -248,7 +250,7 @@ class TextController:
             self._shape_image_cache = image
         return image
 
-    def place_in_balloon(self, text_item: TextBlockItem, blk: TextBlock, shaped: bool):
+    def place_in_balloon(self, text_item: TextBlockItem, blk: TextBlock, shaped: bool, page_image=None):
         """Letters the box as an oval or a rectangle and centers it in its
         balloon. The font size isn't touched: for an oval, the box width is
         chosen so the oval has about the balloon's proportions without
@@ -262,6 +264,7 @@ class TextController:
         x1, y1, x2, y2 = self._balloon_area(blk)
         area_w, area_h = max(1.0, x2 - x1), max(1.0, y2 - y1)
         center = ((x1 + x2) / 2, (y1 + y2) / 2)
+        in_balloon = (x1, y1, x2, y2) != tuple(float(v) for v in blk.xyxy)
 
         # The balloon's real shape, when it can be found: the lines follow it
         # (and the box takes the free area it leaves) instead of an oval.
@@ -272,11 +275,12 @@ class TextController:
             if bubble is not None and (x1, y1, x2, y2) != tuple(float(v) for v in blk.xyxy):
                 if rotated:
                     profile, free_w, _free_h, free_center = rotated_balloon_profile(
-                        self._shape_page_image(), bubble, angle)
+                        page_image if page_image is not None else self._shape_page_image(), bubble, angle)
                     if profile is not None:
                         center = free_center
                 else:
-                    profile, free = balloon_profile(self._shape_page_image(), bubble, blk.xyxy)
+                    profile, free = balloon_profile(
+                        page_image if page_image is not None else self._shape_page_image(), bubble, blk.xyxy)
                     if profile is not None:
                         x1, y1, x2, y2 = free
                         free_w = x2 - x1
@@ -303,6 +307,11 @@ class TextController:
                     best = (key, width)
                 step -= 0.04
             text_item.setTextWidth(best[1])
+        elif in_balloon and not rotated:
+            # A rectangle inside a detected balloon or caption takes its width
+            # (inner margin included), not the original text's, which can be
+            # much narrower than a longer translation needs.
+            text_item.setTextWidth(area_w)
 
         # Rotate about the box's own center, then put that center on the
         # balloon's: the same for straight and rotated text.
@@ -320,6 +329,76 @@ class TextController:
              int(round(new_x + rect.width())), int(round(new_y + rect.height()))],
             dtype=np.asarray(blk.xyxy).dtype if hasattr(blk.xyxy, "dtype") else np.int32,
         )
+
+    def _page_image_with_patches(self, file_path: str):
+        """A page's image with its cleaned patches painted on (what the
+        viewer would show), for finding balloon shapes on pages that aren't
+        on screen."""
+        image = self.main.manual_workflow_ctrl._load_page_image(file_path)
+        if image is None:
+            return None
+        image = np.array(image[:, :, :3], copy=True)
+        height, width = image.shape[:2]
+        for patch in sorted(self.main.image_patches.get(file_path, []), key=lambda p: p.get("z", 0.5)):
+            try:
+                ensure_path_materialized(patch["png_path"])
+                rgba = _load_patch_image_rgba(png_path=patch["png_path"])
+            except Exception:
+                continue
+            if rgba is None:
+                continue
+            x, y, w, h = [int(v) for v in patch["bbox"]]
+            x2, y2 = min(width, x + w), min(height, y + h)
+            if x2 <= x or y2 <= y or x < 0 or y < 0:
+                continue
+            src = rgba[: y2 - y, : x2 - x]
+            alpha = src[:, :, 3:4].astype(np.float32) / 255.0
+            region = image[y:y2, x:x2].astype(np.float32)
+            image[y:y2, x:x2] = np.clip(region * (1 - alpha) + src[:, :, :3] * alpha, 0, 255).astype(np.uint8)
+        return image
+
+    @staticmethod
+    def _detached_text_item(props: TextItemProperties) -> TextBlockItem:
+        """A text item built from saved properties like the viewer would,
+        but not added to any scene."""
+        item = TextBlockItem(
+            text=props.text, font_family=props.font_family, font_size=props.font_size,
+            render_color=props.text_color, alignment=props.alignment, line_spacing=props.line_spacing,
+            outline_color=props.outline_color, outline_width=props.outline_width,
+            bold=props.bold, italic=props.italic, underline=props.underline, direction=props.direction,
+        )
+        item.set_text(props.text, props.width)
+        item.set_direction(props.direction)
+        item.set_vertical(bool(props.vertical))
+        item.set_color(props.text_color)
+        item.setPos(QtCore.QPointF(*props.position))
+        item.setRotation(props.rotation)
+        return item
+
+    def _finish_rendered_pages(self, pending_fit: dict, styles: dict):
+        """Multi-page Render's last step, as the single-page Render does per
+        box: emphasis in bold, oval/balloon shape by box type, centered in
+        the balloon. One page image in memory at a time."""
+        for file_path, entries in pending_fit.items():
+            state = self.main.image_states.get(file_path)
+            if not state:
+                continue
+            items_state = state.get("viewer_state", {}).get("text_items_state", [])
+            page_image = None
+            for index, blk in entries:
+                if index >= len(items_state):
+                    continue
+                shaped = shaped_for_block(styles, blk)
+                if shaped and page_image is None:
+                    page_image = self._page_image_with_patches(file_path)
+                try:
+                    item = self._detached_text_item(TextItemProperties.from_dict(items_state[index]))
+                    apply_emphasis(item, getattr(blk, "emphasis", None))
+                    self.place_in_balloon(item, blk, shaped, page_image=page_image)
+                    items_state[index] = TextItemProperties.from_text_item(item).to_dict()
+                except Exception:
+                    logger.exception("Render: couldn't fit a box on %s", file_path)
+            page_image = None
 
     def reshape_after_rotation(self, text_item: TextBlockItem, old_state):
         """A balloon-shaped box was rotated by hand: fit its lines to the
@@ -1160,6 +1239,10 @@ class TextController:
             )
 
             styles = dict(getattr(self.main, "text_styles", {}) or {})
+            # {page: [(index in text_items_state, block)]}: horizontal boxes
+            # whose shape, centering and emphasis are applied once the worker
+            # is done (they need real text items, which live on the UI thread).
+            pending_fit: dict[str, list] = {}
 
             def render_selected_pages() -> set[str]:
                 updated_paths: set[str] = set()
@@ -1259,6 +1342,9 @@ class TextController:
                             vertical=vertical,
                         )
                         new_text_items_state.append(text_props.to_dict())
+                        if live_wrap:
+                            pending_fit.setdefault(file_path, []).append(
+                                (len(existing_text_items) + len(new_text_items_state) - 1, blk))
 
                     if new_text_items_state:
                         viewer_state["text_items_state"] = existing_text_items + new_text_items_state
@@ -1271,6 +1357,9 @@ class TextController:
             def on_selected_render_ready(updated_paths: set[str]) -> None:
                 if not updated_paths:
                     return
+
+                if not self.main.webtoon_mode:
+                    self._finish_rendered_pages(pending_fit, styles)
 
                 current_file = context["current_file"]
                 if current_file in updated_paths:
