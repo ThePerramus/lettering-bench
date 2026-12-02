@@ -34,6 +34,8 @@ class ImageViewer(QGraphicsView):
     patch_erase_ready = Signal(list)
     # A balloon-shaped text box was just rotated by hand: (item, state before).
     shaped_text_rotated = Signal(object, object)
+    # Showing the bare original page (no cleaning, text or boxes) on/off.
+    original_peek_changed = Signal(bool)
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -259,9 +261,60 @@ class ImageViewer(QGraphicsView):
         return self.event_handler.handle_viewport_event(event)
 
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Space and not self._editing_text():
+            # Space toggles the original page overlay.
+            if not event.isAutoRepeat():
+                self.set_show_original(not getattr(self, "_peek_item", None))
+            event.accept()
+            return
         if self.event_handler.handle_key_press(event):
             return
         super().keyPressEvent(event)
+
+    def itemAt(self, *args):
+        """Like QGraphicsView.itemAt, but looking through the original-page
+        overlay: clicks select and move the boxes under it."""
+        overlay = getattr(self, "_peek_item", None)
+        if overlay is None:
+            return super().itemAt(*args)
+        for item in self.items(*args):
+            if item is not overlay:
+                return item
+        return None
+
+    def _editing_text(self) -> bool:
+        return any(getattr(item, "editing_mode", False) for item in self.text_items)
+
+    # The original scan, half transparent, over everything else: to check
+    # where the lettering sits against the original. Nothing underneath is
+    # hidden or changed, and it doesn't take clicks, so boxes can still be
+    # selected and moved while it's on.
+    ORIGINAL_OVERLAY_OPACITY = 0.5
+
+    def set_show_original(self, show: bool):
+        show = bool(show) and self.hasPhoto() and not self.webtoon_mode
+        current = getattr(self, "_peek_item", None)
+        if show == (current is not None):
+            return
+        if show:
+            item = QGraphicsPixmapItem(self.photo.pixmap())
+            item.setPos(self.photo.pos())
+            item.setOpacity(self.ORIGINAL_OVERLAY_OPACITY)
+            item.setZValue(1500)  # above patches and text, below the hover/brush previews
+            item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+            item.setAcceptHoverEvents(False)
+            item.setFlag(QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, False)
+            self._scene.addItem(item)
+            self._peek_item = item
+        else:
+            try:
+                if current.scene() is not None:
+                    current.scene().removeItem(current)
+            except RuntimeError:
+                pass  # already deleted with the scene
+            self._peek_item = None
+        self.viewport().update()
+        self.original_peek_changed.emit(show)
 
     def leaveEvent(self, event):
         self.drawing_manager.hide_hover_preview()
@@ -416,6 +469,10 @@ class ImageViewer(QGraphicsView):
 
     def clear_scene(self):
         self.webtoon_manager.clear()
+        # A page switch ends the original overlay (scene.clear() deletes it).
+        if getattr(self, "_peek_item", None) is not None:
+            self._peek_item = None
+            self.original_peek_changed.emit(False)
         # Flush any pending arrow-key-nudge undo commit before its target item
         # is deleted below - a debounce timer firing later on an already-
         # deleted C++ object would crash.

@@ -759,7 +759,13 @@ class WorkspaceMixin:
         self.text_panel_toggle_button.clicked.connect(self.toggle_text_panel)
         self.review_panel_toggle_button = self.create_tool_button(svg="alert_line.svg", checkable=True)
         self.review_panel_toggle_button.setToolTip(self.tr("Show/Hide Page Review Panel"))
-        add_group((self.text_panel_toggle_button, self.review_panel_toggle_button), label=self.tr("Text"))
+        self.show_original_button = self.create_tool_button(svg="eye_line.svg", checkable=True)
+        self.show_original_button.setToolTip(self.tr(
+            "Show the Original Page Over Yours, Half Transparent (Space)"))
+        # No keyboard focus: Space must reach the page, not press this button.
+        self.show_original_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        add_group((self.text_panel_toggle_button, self.review_panel_toggle_button, self.show_original_button),
+                  label=self.tr("Text"))
 
         add_group((
             self.pan_button,

@@ -5,7 +5,7 @@
 a workflow for pages that already have a translation to reuse instead of retranslating them, plus
 several general-purpose editing and lettering improvements built along the way.
 
-82 commits, 68 files touched, roughly +6,950/−430 lines relative to `v2.8.9`.
+83 commits, 69 files touched, roughly +7,010/−430 lines relative to `v2.8.9`.
 
 ## Reference-page reveal workflow
 
@@ -63,6 +63,12 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
 
 ## Precision editing
 
+- **Original page overlay** — Space (or the eye button in the tool rail's Text group) toggles the
+  original scan over the page at 50% opacity, to check where the lettering sits against the
+  original. Nothing underneath is hidden or changed, and boxes can still be selected, moved,
+  resized and rotated through it. Space keeps typing spaces while a box is being edited; the
+  overlay goes away on a page switch.
+
 - **Shift-constrain** — hold Shift while drawing with the brush, eraser, pencil, patch eraser, or
   reveal pencil to lock the stroke to a straight horizontal or vertical line.
 - **Arrow-key nudging** — 1px steps (10px with Shift) for reference-alignment corners and selected
@@ -107,6 +113,10 @@ the LQ scan onto it, and reveals the LQ page's own pixels through the holes.
   Render puts them in bold; the re-letter read/correct does the same for words printed in bold.
   The markers never reach the translation text: the words are kept apart and matched as whole
   words, so they survive edits to the translation. 
+- **Article / Prose Page type** — a box type for the text of pages that aren't comic panels
+  (introductions, forewords, notes, editorial articles, their titles), so they get their own
+  style instead of being lettered as captions. The AI classifies it like the other types; it's
+  lettered in a rectangle.
 - **Text styles by box type** — the AI translator (GPT, Claude, Gemini, Custom) also classifies
   each box, in the same request, as Dialogue, Caption, Shout, Whisper / Thought, Sound Effect or
   Sign; the re-letter read/correct does too. The Text panel's new *Type* row shows and changes a

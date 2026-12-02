@@ -259,6 +259,8 @@ class ComicTranslate(ComicTranslateUI):
         self.image_viewer.pencil_patch_ready.connect(lambda patch: self.apply_inpaint_patches([patch]))
         self.image_viewer.patch_erase_ready.connect(self.apply_patch_erase)
         self.image_viewer.shaped_text_rotated.connect(self.text_ctrl.reshape_after_rotation)
+        self.show_original_button.toggled.connect(self.image_viewer.set_show_original)
+        self.image_viewer.original_peek_changed.connect(self._on_original_peek_changed)
         self.image_viewer.connect_rect_item.connect(self.rect_item_ctrl.connect_rect_item_signals)
         self.image_viewer.connect_text_item.connect(self.text_ctrl.connect_text_item_signals)
         self.image_viewer.page_changed.connect(self.webtoon_ctrl.on_page_changed)
@@ -359,6 +361,12 @@ class ComicTranslate(ComicTranslateUI):
 
     def connect_rect_item_signals(self, rect_item, force_reconnect: bool = False): return self.rect_item_ctrl.connect_rect_item_signals(rect_item, force_reconnect=force_reconnect)
     def apply_inpaint_patches(self, patches): return self.image_ctrl.apply_inpaint_patches(patches)
+
+    def _on_original_peek_changed(self, showing: bool):
+        # Keep the eye button in step with Space and with page switches.
+        if self.show_original_button.isChecked() != showing:
+            with QtCore.QSignalBlocker(self.show_original_button):
+                self.show_original_button.setChecked(showing)
 
     def apply_patch_erase(self, results: list):
         """results: [{'hash': <existing patch hash>, 'new_image': <RGBA numpy array>}, ...]

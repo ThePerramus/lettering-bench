@@ -27,6 +27,7 @@ STYLE_KINDS = [
     ("whisper", "Whisper / Thought"),
     ("sfx", "Sound Effect"),
     ("sign", "Sign / Text in Scene"),
+    ("article", "Article / Prose Page"),
 ]
 STYLE_KEYS = {key for key, _label in STYLE_KINDS}
 
@@ -37,7 +38,9 @@ STYLE_KIND_DESCRIPTIONS = (
     '"shout" (yelled speech: spiky/burst balloon or very large/bold lettering), '
     '"whisper" (whispered speech or thoughts: dashed outline or thought bubble), '
     '"sfx" (a sound effect drawn into the art), '
-    '"sign" (text that is part of the scene: signs, posters, labels, screens, letters)'
+    '"sign" (text that is part of the scene: signs, posters, labels, screens, letters), '
+    '"article" (prose on a page that is not comic panels - introductions, forewords, notes, '
+    'editorial articles - including its titles)'
 )
 
 # Appended to the LLM prompts that see the page (translation, re-letter).
